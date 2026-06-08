@@ -1,0 +1,115 @@
+module Unlockit.Test where
+
+import DA.Assert
+import DA.Date (Month(..), date)
+import DA.Optional (isNone)
+import DA.Set qualified as Set
+import DA.Time
+
+import Daml.Script
+
+import Unlockit.Interface.Listing.Base.Listing         qualified as BaseListing
+import Unlockit.Interface.Listing.Service              qualified as ListingService
+import Unlockit.Interface.Media.Base.Media             qualified as MediaBase
+import Unlockit.Interface.Media.Document.Base.Document qualified as MediaDocument
+import Unlockit.Interface.Media.Document.Service       qualified as DocumentService
+import Unlockit.Interface.Observable                   qualified as Observable
+import Unlockit.Interface.Service.Base.Service         qualified as BaseService
+import Unlockit.Interface.Service.Base.Offer           qualified as OfferInterface
+import Unlockit.Interface.Workflow.Status              qualified as WorkflowStatus
+import Unlockit.Listing.Listing                        qualified as Listing
+import Unlockit.Media.Document                         qualified as Document
+import Unlockit.Service.Offer                          qualified as Offer
+import Unlockit.Service.Service                        qualified as Service
+
+setupService : Party -> Party -> Party -> Script (ContractId BaseService.I)
+setupService operator provider customer = script do
+  offerCid <- submit [operator, provider] do
+    createCmd Offer.Offer with operator, provider, customer
+  submit [customer, operator] do
+    exerciseCmd (toInterfaceContractId @OfferInterface.I offerCid) OfferInterface.AcceptOffer with
+      customer
+      operator
+  
+
+testCreateDocumentAndListing : Party -> Party -> Party -> Party -> Script ()
+testCreateDocumentAndListing operator provider customer observer = script do
+  let
+    id = "doc-001"
+    hash = "hash-abc"
+    statusId = 1
+    typeId = "property-deed"
+    name = "Property Deed"
+    description = Some "Main property deed"
+    expireDate = None
+    relevantParties = Set.singleton customer
+
+  serviceCid <- setupService operator provider customer
+
+  let concreteCid = fromInterfaceContractId @Service.Service @BaseService.I serviceCid
+  let documentServiceCid = toInterfaceContractId @DocumentService.I concreteCid
+
+  docCid <- submit customer do
+    exerciseCmd documentServiceCid DocumentService.CreateDocument with
+      id
+      hash
+      statusId
+      typeId
+      name
+      description
+      expireDate
+      relevantParties
+
+  let concreteCid = fromInterfaceContractId @Document.Document @MediaDocument.I docCid
+  doc <- queryContractId customer concreteCid
+  case doc of
+    Some d -> do
+      assertMsg "id should match" (d.id == id)
+      assertMsg "hash should match" (d.hash == hash)
+      assertMsg "statusId should match" (d.statusId == statusId)
+      assertMsg "typeId should match" (d.typeId == typeId)
+      assertMsg "name should match" (d.name == name)
+      assertMsg "description should match" (d.description == description)
+      assertMsg "submitter should match" (d.submitter == customer)
+    None -> abort "Document not found"
+
+  let listingServiceCid = toInterfaceContractId @ListingService.I serviceCid
+  listingCid <- submit customer do
+    exerciseCmd listingServiceCid ListingService.CreateListing with
+      otherActors = Set.singleton observer
+      transactionId = "tx_001"
+      listingId = "listing_001"
+      listPrice = Some 1000000.0
+      closePrice = None
+
+  let concreteCid = fromInterfaceContractId @Listing.Listing @BaseListing.I listingCid
+  listing <- queryContractId customer concreteCid
+
+  case listing of
+    Some l -> do
+      assertMsg "transactionId should match" (l.transactionId == "tx_001")
+      assertMsg "listingId should match" (l.listingId == "listing_001")
+      assertMsg "listPrice should match" (l.listPrice == Some 1000000.0)
+      assertMsg "closePrice should match" (isNone l.closePrice)
+    None -> abort "Listing not found"
+
+  return ()
+
+main : Script ()
+main = script do
+  operator <- allocateParty "UnlockitOperator"
+  provider <- allocateParty "UnlockitProvider"
+  customer <- allocateParty "UnlockitCustomer"
+  observer <- allocateParty "UnlockitObserver"
+  operatorId <- validateUserId "UnlockitOperator"
+  providerId <- validateUserId "UnlockitProvider"
+  customerId <- validateUserId "UnlockitCustomer"
+  observerId <- validateUserId "UnlockitObserver"
+  createUser (User operatorId (Some operator)) [CanActAs operator]
+  createUser (User providerId (Some provider)) [CanActAs provider]
+  createUser (User customerId (Some customer)) [CanActAs customer]
+  createUser (User observerId (Some observer)) [CanActAs observer]
+
+  testCreateDocumentAndListing operator provider customer observer
+
+  return ()

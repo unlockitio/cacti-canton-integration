@@ -1,0 +1,93 @@
+services:
+  # Daml Sandbox (in-memory ledger for development)
+  canton-sandbox:
+    build:
+      context: .
+      dockerfile: docker/sandbox/Dockerfile
+      args:
+        DAML_SDK_VERSION_SHORT: 3.4.0-rc2
+        DAML_SDK_VERSION_FULL: 3.4.0-snapshot.20251022.14344.0.v4acf13f9
+    image: daml-sdk-sandbox:3.4.0-rc2
+    container_name: retvn-canton-sandbox
+    environment:
+      - DAML_VERSION=3.4.0-rc2
+    volumes:
+      - .:/workspace
+    command: >
+      bash -c "
+        cd /workspace
+        echo 'Testing DAML command...' &&
+        daml version &&
+        echo 'Building DAML packages...' &&
+        daml build --no-cache &&
+        echo 'Starting Local Ledger and Json Ledger API...' &&
+        dpm sandbox --port 6865 --json-api-port 7575 --dar .daml/dist/unlockit-canton-core-ideathon-0.0.1.dar -C canton.participants.sandbox.ledger-api.address=0.0.0.0 -C canton.participants.sandbox.http-ledger-api.server.address=0.0.0.0 --log-level-root=WARN --log-profile=container 2>&1 | tee /tmp/sandbox.log &
+        echo 'Waiting for Canton sandbox ready message...' &&
+        while [ ! -f /tmp/sandbox.log ]; do sleep 1; done &&
+        tail -f /tmp/sandbox.log | grep -q 'Canton sandbox is ready' &&
+        echo 'Canton sandbox is ready, seeding test credentials...' &&
+        dpm script --dar /workspace/.daml/dist/unlockit-canton-core-ideathon-0.0.1.dar --script-name SeedCredentials:seedTestCredentials --ledger-host localhost --ledger-port 6865 &&
+        echo 'Test credentials seeded successfully!' &&
+        echo 'Seeding transaction data...' &&
+        dpm script --dar /workspace/.daml/dist/unlockit-canton-core-ideathon-0.0.1.dar --script-name SeedTransactions:seedTransactions --ledger-host localhost --ledger-port 6865 &&
+        echo 'Transaction seeding completed!' &&
+        tail -f /tmp/sandbox.log
+      "
+    ports:
+      - "6865:6865"   # Sandbox Ledger API
+      - "7575:7575"   # JSON API
+    stdin_open: true
+    tty: true
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "sh", "-c", "timeout 5 bash -c '</dev/tcp/localhost/6865' && timeout 5 bash -c '</dev/tcp/localhost/7575' || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    networks:
+      - retvn-sandbox-network
+
+  # Nginx CORS proxy
+  nginx-cors:
+    image: nginx:alpine
+    container_name: retvn-nginx-cors
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./nginx-cors.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - canton-sandbox
+    networks:
+      - retvn-sandbox-network
+      
+  # Backend API with Canton automation
+  backend:
+    build:
+      context: .
+      dockerfile: be/Dockerfile
+      args:
+        DAML_SDK_VERSION_SHORT: 3.4.0-rc2
+        DAML_SDK_VERSION_FULL: 3.4.0-snapshot.20251022.14344.0.v4acf13f9
+    image: retvn-backend:latest
+    container_name: retvn-backend
+    ports:
+      - "9090:9090"
+    environment:
+      - CANTON_GRPC_HOST=canton-sandbox
+      - CANTON_GRPC_PORT=6865
+      - CANTON_JSON_API_URL=http://nginx-cors:8080
+      - QUARKUS_HTTP_HOST=0.0.0.0
+    depends_on:
+      canton-sandbox:
+        condition: service_healthy
+      nginx-cors:
+        condition: service_started
+    networks:
+      - retvn-sandbox-network
+    stdin_open: true
+    tty: true
+
+  networks:
+    retvn-sandbox-network:
+      driver: bridge
