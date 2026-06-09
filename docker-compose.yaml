@@ -20,7 +20,7 @@ services:
         echo 'Building Daml packages...' &&
         dpm build --no-cache &&
         echo 'Starting Local Ledger and Json Ledger API...' &&
-        dpm sandbox --port 6865 --json-api-port 7575 --dar .daml/dist/model-unlockit-service-test-1.0.0.dar -C canton.participants.sandbox.ledger-api.address=0.0.0.0 -C canton.participants.sandbox.http-ledger-api.server.address=0.0.0.0 --log-level-root=WARN --log-profile=container 2>&1 | tee /tmp/sandbox.log &
+        dpm sandbox --ledger-api-port 6865 --json-api-port 7575 --dar .daml/dist/model-unlockit-service-test-1.0.0.dar -C canton.participants.sandbox.ledger-api.address=0.0.0.0 -C canton.participants.sandbox.http-ledger-api.server.address=0.0.0.0 --log-level-root=WARN --log-profile=container 2>&1 | tee /tmp/sandbox.log &
         echo 'Waiting for Canton sandbox ready message...' &&
         while [ ! -f /tmp/sandbox.log ]; do sleep 1; done &&
         tail -f /tmp/sandbox.log | grep -q 'Canton sandbox is ready' &&

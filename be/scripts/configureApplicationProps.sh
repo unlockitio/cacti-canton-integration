@@ -52,7 +52,7 @@ done
 
 # Extract package ID from DAR file
 echo -e "${YELLOW}[INFO]${NC} Extracting package ID from DAR file..."
-DAR_FILE="/.daml/dist/unlockit-canton-core-ideathon-0.0.1.dar"
+DAR_FILE="/.daml/dist/model-unlockit-service-test-1.0.0.dar"
 
 if [ ! -f "$DAR_FILE" ]; then
   echo -e "${RED}[ERROR]${NC} DAR file not found: $DAR_FILE"
