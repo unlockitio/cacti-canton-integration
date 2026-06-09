@@ -73,6 +73,12 @@ services:
       - CANTON_GRPC_PORT=6865
       - CANTON_JSON_API_URL=http://nginx-cors:8080
       - QUARKUS_HTTP_HOST=0.0.0.0
+      - SATP_ORACLE_EXECUTE_URL=http://host.docker.internal:4010/api/v1/@hyperledger/cactus-plugin-satp-hermes/oracle/execute
+      - SATP_ORACLE_CONTRACT_ARTIFACT_PATH=/app/EVM/artifacts/contracts/OracleTestContract.sol/OracleTestContract.json
+    volumes:
+      - ./EVM/artifacts:/app/EVM/artifacts:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       canton-sandbox:
         condition: service_healthy

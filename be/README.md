@@ -19,11 +19,12 @@ Quarkus-based Java backend providing REST APIs for the Real Estate Transaction V
 docker compose -f docker-compose.sandbox.yml up -d
 ```
 
-**API available at**: http://localhost:9090
+**API available at**: <http://localhost:9090>
 
 **Swagger UI (via Docker)**:
-- Backend API: http://localhost:8082
-- Canton Ledger API: http://localhost:8081
+
+- Backend API: <http://localhost:8082>
+- Canton Ledger API: <http://localhost:8081>
 
 ---
 
@@ -37,6 +38,7 @@ Quarkus-based Java API that integrates with Canton to provide:
 - **Payment Automation**: Processes payment workflows
 - **Transaction Automation**: Approves transaction proposals
 - **Verification Automation**: Processes verification proposals
+- **Document Gateway Transfer**: Sends DAML document payloads to the SATP/Cactus oracle gateway
 
 **Tech Stack**: Java 17+, Quarkus 3.x, Maven 3.8+
 
@@ -53,6 +55,7 @@ Retrieves all UserAccount contracts visible to the operator.
 **Authentication**: Bearer token (JWT format validation only)
 
 **Example**:
+
 ```bash
 curl -X GET http://localhost:9090/api/user-accounts \
   -H "Authorization: Bearer <JWT_TOKEN>"
@@ -69,11 +72,43 @@ Public endpoint for user rankings by reputation.
 **Authentication**: None required
 
 **Example**:
+
 ```bash
 curl http://localhost:9090/api/rankings
 ```
 
 **Response**: Array of ranking entries (name, reputation, role) sorted by reputation descending.
+
+---
+
+### POST /api/documents/transfer
+
+Transfers a DAML document payload to the SATP/Cactus oracle gateway and calls `saveDocument` on the configured EVM contract.
+
+**Authentication**: Bearer token (JWT format validation only)
+
+**Example**:
+
+```bash
+curl -X POST http://localhost:9090/api/documents/transfer \
+  -H "Authorization: Bearer <JWT_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "document": {
+      "id": "doc-001",
+      "hash": "hash-abc",
+      "statusId": 1,
+      "typeId": "property-deed",
+      "name": "Property Deed",
+      "description": "Main property deed",
+      "expireDate": "",
+      "submitter": "customer-party",
+      "relevantParties": ["customer-party"]
+    }
+  }'
+```
+
+**Response**: Gateway status, response body, contract address, network id, and correlation id.
 
 ## Automation
 
@@ -115,6 +150,15 @@ The backend runs automated processors that monitor Canton contracts and execute 
 
 ---
 
+### DocumentCreatedProcessor
+
+**Purpose**: Maps DAML document creation payloads to the SATP/Cactus oracle gateway document format
+**Workflow**: `Document CreatedEvent` → `POST /oracle/execute` → EVM `saveDocument`
+**Trigger**: Disabled-by-default listener (`satp.documents.listener.enabled=false`) until generated DAML document bindings are available
+**Behavior**: REST endpoint is available immediately; event listener skeleton is safe on startup
+
+---
+
 ## Configuration
 
 Edit `src/main/resources/application.properties`:
@@ -128,9 +172,19 @@ canton.api.operator-party-id=<OPERATOR_PARTY_ID>
 # Quarkus
 quarkus.http.port=9090
 quarkus.http.cors=true
+
+# SATP/Cactus Oracle Gateway
+satp.oracle.execute-url=http://localhost:4010/api/v1/@hyperledger/cactus-plugin-satp-hermes/oracle/execute
+satp.oracle.network-id=HardhatTestNetwork1
+satp.oracle.ledger-type=ETHEREUM
+satp.oracle.contract-address=<ORACLE_CONTRACT_ADDRESS>
+satp.oracle.contract-artifact-path=../EVM/artifacts/contracts/OracleTestContract.sol/OracleTestContract.json
+satp.documents.gateway.enabled=true
+satp.documents.listener.enabled=false
 ```
 
 **Finding Package ID**:
+
 ```bash
 daml damlc inspect .daml/dist/unlockit-canton-core-ideathon-0.0.1.dar | grep "package-id"
 ```
@@ -144,9 +198,10 @@ be/
 │   │   ├── resource/
 │   │   │   ├── UserAccountResource.java     # GET /api/user-accounts
 │   │   │   ├── RankingsResource.java        # GET /api/rankings
+│   │   │   └── DocumentsResource.java       # POST /api/documents/transfer
 │   │   ├── service/
 │   │   │   ├── UserAccountService.java
-│   │   │   └── MarketInsightService.java
+│   │   │   └── DocumentsService.java
 │   │   ├── client/
 │   │   │   └── CantonApiClient.java         # Canton JSON API client
 │   │   └── dto/                             # Request/response DTOs

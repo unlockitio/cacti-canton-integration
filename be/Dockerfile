@@ -2,8 +2,12 @@
 FROM maven:3.9-eclipse-temurin-21 AS builder
 
 # Version variables (must be provided via build args)
-ARG DAML_SDK_VERSION
-ENV DAML_SDK_VERSION=${DAML_SDK_VERSION}
+ARG DAML_SDK_VERSION_SHORT
+ARG DAML_SDK_VERSION_FULL
+ARG DAML_DAR_NAME=model-unlockit-service-test-1.0.0.dar
+ENV DAML_SDK_VERSION_SHORT=${DAML_SDK_VERSION_SHORT}
+ENV DAML_SDK_VERSION_FULL=${DAML_SDK_VERSION_FULL}
+ENV DAML_DAR_NAME=${DAML_DAR_NAME}
 
 # Install necessary dependencies for build
 RUN apt-get update && \
@@ -30,17 +34,23 @@ RUN mvn dependency:resolve -B
 # Copy source code
 COPY be/src ./src
 
-# Copy DAR file for codegen
-COPY .daml/dist/*.dar /build/dar/
+# Build DAR for codegen
+COPY daml.yaml /build/daml.yaml
+COPY daml /build/daml
+COPY lib/daml /build/lib/daml
+RUN daml build
 
 # Generate sources and compile
-RUN mvn clean compile -DskipTests -Ddaml.dar.path=/build/dar/model-unlockit-service-test-1.0.0.dar
+RUN mvn clean compile -DskipTests -Ddaml.dar.path=/build/.daml/dist/${DAML_DAR_NAME}
 
 # Pre-warm Maven cache with dev mode dependencies
 RUN timeout 60 mvn quarkus:dev -Dquarkus.http.host=0.0.0.0 || true
 
 # Stage 2: Runtime image (using JDK for Quarkus dev mode compilation)
 FROM eclipse-temurin:21-jdk-jammy
+
+ARG DAML_DAR_NAME=model-unlockit-service-test-1.0.0.dar
+ENV DAML_DAR_NAME=${DAML_DAR_NAME}
 
 WORKDIR /app
 
@@ -69,7 +79,7 @@ COPY be/src ./src
 
 # Copy DAR file to expected location for dev mode codegen (pom.xml uses ${project.basedir}/../.daml/dist)
 RUN mkdir -p /.daml/dist
-COPY .daml/dist/*.dar /.daml/dist/
+COPY --from=builder /build/.daml/dist/${DAML_DAR_NAME} /.daml/dist/${DAML_DAR_NAME}
 
 # Copy application properties template
 COPY be/src/main/resources/application.properties ./src/main/resources/

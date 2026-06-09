@@ -21,31 +21,37 @@ Wait ~30 seconds for Canton to initialize and seed test data.
 The sandbox setup runs 6 containers:
 
 ### canton-sandbox
+
 - **Purpose**: In-memory Daml ledger for development
 - **Ports**: 6865 (Ledger API), 7575 (JSON API)
 - **Storage**: In-memory (lost on restart)
 - **Auto-seeding**: Test credentials and 100 sample transactions on startup
 
 ### nginx-cors
+
 - **Purpose**: CORS proxy for Canton JSON API
 - **Port**: 8080
 - **Proxies**: Canton JSON API (7575) with CORS headers
 
 ### frontend
+
 - **Purpose**: React web application
 - **Port**: 3000
 - **Build**: Vite + TypeScript
 
 ### backend
+
 - **Purpose**: Quarkus Java API with automation processors
 - **Port**: 9090
 - **Features**: User accounts, rankings, automations
 
 ### swagger-ui-canton
+
 - **Purpose**: Canton JSON API documentation
 - **Port**: 8081
 
 ### swagger-ui-backend
+
 - **Purpose**: Backend API documentation
 - **Port**: 8082
 
@@ -54,16 +60,19 @@ The sandbox setup runs 6 containers:
 ## Common Operations
 
 **Start services**:
+
 ```bash
 docker compose -f docker-compose.sandbox.yml up -d
 ```
 
 **Stop services**:
+
 ```bash
 docker compose -f docker-compose.sandbox.yml down
 ```
 
 **View logs**:
+
 ```bash
 docker compose -f docker-compose.sandbox.yml logs -f
 docker logs retvn-canton-sandbox -f      # Canton only
@@ -71,11 +80,13 @@ docker logs retvn-backend -f             # Backend only
 ```
 
 **Restart services**:
+
 ```bash
 docker compose -f docker-compose.sandbox.yml restart
 ```
 
 **Clean up** (removes containers and volumes):
+
 ```bash
 docker compose -f docker-compose.sandbox.yml down -v
 ```

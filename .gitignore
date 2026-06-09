@@ -3,3 +3,5 @@
 be/target
 canton.log
 canton_errors.log
+package.lock
+*.log
