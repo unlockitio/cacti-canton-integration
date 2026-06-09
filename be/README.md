@@ -15,16 +15,21 @@ Quarkus-based Java backend providing REST APIs for the Real Estate Transaction V
 ## Quick Start
 
 ```bash
-# 1. Start all services (Canton, backend, frontend)
-docker compose -f docker-compose.sandbox.yml up -d
+# 1. Start the Oracle case 1 SATP gateway and Hardhat setup.
+# From docker/oracle/case_1:
+./scripts/setup-oracle-case-1.sh --skip-tests
+
+# 2. In another terminal, start the Canton sandbox, CORS proxy, and backend.
+# From the repository root:
+docker compose up -d --build
+
+# 3. Wait for the backend to finish startup before calling the API.
+docker logs retvn-backend -f
 ```
 
 **API available at**: <http://localhost:9090>
 
-**Swagger UI (via Docker)**:
-
-- Backend API: <http://localhost:8082>
-- Canton Ledger API: <http://localhost:8081>
+The top-level `docker-compose.yaml` exposes Canton Ledger API on `6865`, Canton JSON API on `7575`, the Canton CORS proxy on `8080`, and the backend on `9090`. The backend container reaches the SATP gateway through `host.docker.internal:4010`.
 
 ---
 
@@ -90,13 +95,13 @@ Transfers a DAML document payload to the SATP/Cactus oracle gateway and calls `s
 **Example**:
 
 ```bash
-curl -X POST http://localhost:9090/api/documents/transfer \
-  -H "Authorization: Bearer <JWT_TOKEN>" \
-  -H "Content-Type: application/json" \
+curl -i -X POST 'http://localhost:9090/api/documents/transfer' \
+  -H 'Authorization: Bearer eyJhbGciOiJub25lIn0.eyJzdWIiOiJ0ZXN0In0.c2ln' \
+  -H 'Content-Type: application/json' \
   -d '{
     "document": {
-      "id": "doc-001",
-      "hash": "hash-abc",
+      "id": "doc-005",
+      "hash": "hash-test",
       "statusId": 1,
       "typeId": "property-deed",
       "name": "Property Deed",
@@ -104,58 +109,22 @@ curl -X POST http://localhost:9090/api/documents/transfer \
       "expireDate": "",
       "submitter": "customer-party",
       "relevantParties": ["customer-party"]
-    }
+    },
+    "networkId": "HardhatTestNetwork1"
   }'
 ```
 
-**Response**: Gateway status, response body, contract address, network id, and correlation id.
+**Expected result**: HTTP `200` with a successful transfer response. The gateway response reports `status: "SUCCESS"`, includes the submitted `networkId` (`HardhatTestNetwork1`), and returns an EVM transaction hash for the `saveDocument` call.
+
+If the backend is still starting, retry after the `retvn-backend` logs show Quarkus has started.
 
 ## Automation
 
-The backend runs automated processors that monitor Canton contracts and execute workflows:
+Automated Canton event processing is not currently active. Document transfer is available through the manual/API path:
 
-### PaymentPendingOrderProcessor
-
-**Purpose**: Processes pending payment orders
-**Workflow**: `PaymentPendingOrder` → `ConfirmedPaymentOrder` or `FailedPaymentOrder`
-**Trigger**: On pending order detection
-**Behavior**: Simulates payment processing with random success/failure
-
----
-
-### PaidMarketInsightOrderProcessor
-
-**Purpose**: Fulfills paid market insight orders
-**Workflow**: `PaidMarketInsightOrder` → `MarketInsight` (delivered)
-**Trigger**: On paid order detection
-**Behavior**: Generates market insight data and creates MarketInsight contract
-
----
-
-### TransactionProposalProcessor
-
-**Purpose**: Auto-approves transaction submission proposals
-**Workflow**: `TransactionSubmissionProposal` → `TransactionData`
-**Trigger**: On new proposal detection
-**Behavior**: Automatically approves and creates TransactionData contract
-
----
-
-### VerificationProposalProcessor
-
-**Purpose**: Processes verification submissions
-**Workflow**: `VerificationSubmissionProposal` → Updates `TransactionData` verifications
-**Trigger**: On new verification proposal
-**Behavior**: Adds verification to TransactionData and recalculates trust score
-
----
-
-### DocumentCreatedProcessor
-
-**Purpose**: Maps DAML document creation payloads to the SATP/Cactus oracle gateway document format
-**Workflow**: `Document CreatedEvent` → `POST /oracle/execute` → EVM `saveDocument`
-**Trigger**: Disabled-by-default listener (`satp.documents.listener.enabled=false`) until generated DAML document bindings are available
-**Behavior**: REST endpoint is available immediately; event listener skeleton is safe on startup
+- `POST /api/documents/transfer` accepts document transfer requests and forwards them to the SATP/Cactus oracle gateway.
+- `DocumentCreatedListener` and `DocumentCreatedProcessor` exist as disabled, partial skeletons for future DAML event-driven document transfer.
+- The listener remains disabled by default (`satp.documents.listener.enabled=false`) until generated DAML document bindings and event wiring are completed.
 
 ---
 
@@ -181,12 +150,16 @@ satp.oracle.contract-address=<ORACLE_CONTRACT_ADDRESS>
 satp.oracle.contract-artifact-path=../EVM/artifacts/contracts/OracleTestContract.sol/OracleTestContract.json
 satp.documents.gateway.enabled=true
 satp.documents.listener.enabled=false
+
+# Docker compose overrides the gateway URL and artifact path for the backend container:
+# SATP_ORACLE_EXECUTE_URL=http://host.docker.internal:4010/api/v1/@hyperledger/cactus-plugin-satp-hermes/oracle/execute
+# SATP_ORACLE_CONTRACT_ARTIFACT_PATH=/app/EVM/artifacts/contracts/OracleTestContract.sol/OracleTestContract.json
 ```
 
 **Finding Package ID**:
 
 ```bash
-daml damlc inspect .daml/dist/unlockit-canton-core-ideathon-0.0.1.dar | grep "package-id"
+daml damlc inspect .daml/dist/model-unlockit-service-test-1.0.0.dar | grep "package-id"
 ```
 
 ## Project Structure
@@ -206,10 +179,8 @@ be/
 │   │   │   └── CantonApiClient.java         # Canton JSON API client
 │   │   └── dto/                             # Request/response DTOs
 │   └── automation/
-│       ├── PaymentPendingOrderProcessor.java
-│       ├── PaidMarketInsightOrderProcessor.java
-│       ├── TransactionProposalProcessor.java
-│       └── VerificationProposalProcessor.java
+│       ├── DocumentCreatedListener.java       # Disabled DAML event listener skeleton
+│       └── DocumentCreatedProcessor.java      # Document event mapping skeleton
 ├── src/main/resources/
 │   └── application.properties               # Configuration
 └── pom.xml                                  # Maven dependencies

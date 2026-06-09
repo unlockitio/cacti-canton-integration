@@ -1,6 +1,6 @@
 # Case 1: Using the Gateway as Middleware for READ and WRITE in EVM-based blockchains
 
-This copy of Oracle case 1 lives in `docker/oracle/case_1` in the `cacti-canton-integration` repository. It is adapted from `cacti-demos/gateway/oracle/case_1` and uses the local Hardhat project copied to `EVM`.
+This copy of Oracle case 1 lives in `docker/oracle/case_1` in the `cacti-canton-integration` repository. It is adapted from the upstream Cacti Oracle case 1 demo and uses the local Hardhat project copied to `EVM`.
 
 This example demonstrates how to use the Gateway as a middleware layer to perform both READ and WRITE operations on an EVM-based blockchain (specifically, Hardhat). The scenario shows interaction with a simple smart contract through the Gateway's `/oracle/execute` endpoint.
 
@@ -55,6 +55,54 @@ python3 oracle-execute-manual-read-and-write.py
 
 The Python script reads `.generated/oracle-case-1.json` when present, while still supporting the original hardcoded defaults and the `ORACLE_GATEWAY_EXECUTE_URL`, `ORACLE_CONTRACT_ADDRESS`, and `ORACLE_CONTRACT_ARTIFACT` environment variables.
 
+The backend document transfer flow uses this setup as its SATP/Cactus gateway. After the gateway and Hardhat network are running, start the repository-root `docker-compose.yaml` stack and call the backend:
+
+```bash
+# From the repository root, in another terminal:
+docker compose up -d --build
+
+# Wait for the backend before calling the transfer endpoint:
+docker logs retvn-backend -f
+
+curl -i -X POST 'http://localhost:9090/api/documents/transfer' \
+  -H 'Authorization: Bearer eyJhbGciOiJub25lIn0.eyJzdWIiOiJ0ZXN0In0.c2ln' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "document": {
+      "id": "doc-005",
+      "hash": "hash-test",
+      "statusId": 1,
+      "typeId": "property-deed",
+      "name": "Property Deed",
+      "description": "Main property deed",
+      "expireDate": "",
+      "submitter": "customer-party",
+      "relevantParties": ["customer-party"]
+    },
+    "networkId": "HardhatTestNetwork1"
+  }'
+```
+
+Expected result: HTTP `200`, backend success, gateway `SUCCESS`, and an EVM transaction hash. The backend container reaches the gateway through `host.docker.internal:4010`, and the top-level compose file mounts `./EVM/artifacts` into the backend container so the `OracleTestContract` artifact is available.
+
+You can run the same backend document transfer request from this directory with the Python helper:
+
+```bash
+python3 submit-document-transfer.py
+```
+
+The helper defaults to `POST http://localhost:9090/api/documents/transfer` with the tested JWT token, `doc-005`, `hash-test`, and `networkId` `HardhatTestNetwork1`. It prints the HTTP status and response body, and exits nonzero for non-2xx responses.
+
+Optional environment variables:
+
+- `BACKEND_URL` — backend transfer endpoint URL.
+- `JWT_TOKEN` — bearer token value without the `Bearer ` prefix.
+- `DOCUMENT_ID`, `DOCUMENT_HASH`, `DOCUMENT_STATUS_ID`, `DOCUMENT_TYPE_ID`, `DOCUMENT_NAME`, `DOCUMENT_DESCRIPTION`, `DOCUMENT_EXPIRE_DATE`, `DOCUMENT_SUBMITTER`, `DOCUMENT_RELEVANT_PARTIES` — document payload fields. `DOCUMENT_RELEVANT_PARTIES` accepts either comma-separated values or a JSON string array.
+- `NETWORK_ID` — transfer payload network ID.
+- `PAYLOAD_JSON_FILE` or `DOCUMENT_TRANSFER_PAYLOAD_FILE` — path to a JSON file containing the full request payload. When set, the file payload is used instead of the individual document/network environment variables.
+
+If Docker Compose fails with a temporary-output related error, retry with `COMPOSE_PROGRESS=plain docker compose up -d --build`.
+
 ### Manual setup
 
 ### 1. Start the Gateway (Docker)
@@ -89,7 +137,7 @@ cd ../../../EVM && npx hardhat ignition deploy ./ignition/modules/OracleTestCont
 
 ### 4. Run the Oracle Interaction Script
 
-In terminal 4, from this directory (`gateway/oracle/case_1`):
+In terminal 4, from this directory (`docker/oracle/case_1`):
 
 ```bash
 python3 oracle-execute-manual-read-and-write.py

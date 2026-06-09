@@ -108,16 +108,6 @@
                 <version>${compiler-plugin.version}</version>
                 <configuration>
                     <parameters>true</parameters>
-                    <excludes>
-                        <exclude>com/unlockit/automation/PaidMarketInsightOrderListener.java</exclude>
-                        <exclude>com/unlockit/automation/PaidMarketInsightOrderProcessor.java</exclude>
-                        <exclude>com/unlockit/automation/PaymentPendingOrderListener.java</exclude>
-                        <exclude>com/unlockit/automation/PaymentPendingOrderProcessor.java</exclude>
-                        <exclude>com/unlockit/automation/TransactionProposalListener.java</exclude>
-                        <exclude>com/unlockit/automation/TransactionProposalProcessor.java</exclude>
-                        <exclude>com/unlockit/automation/VerificationProposalListener.java</exclude>
-                        <exclude>com/unlockit/automation/VerificationProposalProcessor.java</exclude>
-                    </excludes>
                 </configuration>
             </plugin>
             <plugin>
