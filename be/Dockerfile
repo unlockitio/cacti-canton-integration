@@ -2,10 +2,8 @@
 FROM maven:3.9-eclipse-temurin-21 AS builder
 
 # Version variables (must be provided via build args)
-ARG DAML_SDK_VERSION_SHORT
-ARG DAML_SDK_VERSION_FULL
-ENV DAML_SDK_VERSION_SHORT=${DAML_SDK_VERSION_SHORT}
-ENV DAML_SDK_VERSION_FULL=${DAML_SDK_VERSION_FULL}
+ARG DAML_SDK_VERSION
+ENV DAML_SDK_VERSION=${DAML_SDK_VERSION}
 
 # Install necessary dependencies for build
 RUN apt-get update && \
@@ -14,13 +12,7 @@ RUN apt-get update && \
 
 # Install DAML SDK
 RUN set -eux; \
-    URL="https://github.com/digital-asset/daml/releases/download/v${DAML_SDK_VERSION_SHORT}/daml-sdk-${DAML_SDK_VERSION_FULL}-linux.tar.gz"; \
-    curl -fSL "$URL" -o /tmp/daml-sdk.tar.gz; \
-    mkdir -p /opt/daml-tmp; \
-    tar -xzf /tmp/daml-sdk.tar.gz -C /opt/daml-tmp; \
-    SDK_DIR=$(find /opt/daml-tmp -maxdepth 1 -type d -iname "*sdk*" -print -quit || true); \
-    [ -n "$SDK_DIR" ] || (echo "Extraction failed — contents:" && ls -la /opt/daml-tmp && false); \
-    cd "$SDK_DIR"; bash ./install.sh
+    curl https://get.digitalasset.com/install/install.sh | sh -s ${DAML_SDK_VERSION}
 
 # Configure environment variables
 ENV PATH="/root/.daml/bin:${PATH}"
@@ -42,7 +34,7 @@ COPY be/src ./src
 COPY .daml/dist/*.dar /build/dar/
 
 # Generate sources and compile
-RUN mvn clean compile -DskipTests -Ddaml.dar.path=/build/dar/unlockit-canton-core-ideathon-0.0.1.dar
+RUN mvn clean compile -DskipTests -Ddaml.dar.path=/build/dar/model-unlockit-service-test-1.0.0.dar
 
 # Pre-warm Maven cache with dev mode dependencies
 RUN timeout 60 mvn quarkus:dev -Dquarkus.http.host=0.0.0.0 || true
