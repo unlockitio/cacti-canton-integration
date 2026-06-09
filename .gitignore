@@ -1,3 +1,5 @@
 .daml
 .DS_Store
 be/target
+canton.log
+canton_errors.log
