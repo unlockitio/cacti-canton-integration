@@ -5,10 +5,9 @@ services:
       context: .
       dockerfile: docker/sandbox/Dockerfile
       args:
-        DAML_SDK_VERSION_SHORT: 3.4.0-rc2
-        DAML_SDK_VERSION_FULL: 3.4.0-snapshot.20251022.14344.0.v4acf13f9
+        DAML_SDK_VERSION: 3.4.0-rc2
     image: daml-sdk-sandbox:3.4.0-rc2
-    container_name: retvn-canton-sandbox
+    container_name: wp7-canton-sandbox
     environment:
       - DAML_VERSION=3.4.0-rc2
     volumes:
@@ -16,21 +15,18 @@ services:
     command: >
       bash -c "
         cd /workspace
-        echo 'Testing DAML command...' &&
-        daml version &&
-        echo 'Building DAML packages...' &&
-        daml build --no-cache &&
+        echo 'Testing Daml command...' &&
+        dpm version &&
+        echo 'Building Daml packages...' &&
+        dpm build --no-cache &&
         echo 'Starting Local Ledger and Json Ledger API...' &&
-        dpm sandbox --port 6865 --json-api-port 7575 --dar .daml/dist/unlockit-canton-core-ideathon-0.0.1.dar -C canton.participants.sandbox.ledger-api.address=0.0.0.0 -C canton.participants.sandbox.http-ledger-api.server.address=0.0.0.0 --log-level-root=WARN --log-profile=container 2>&1 | tee /tmp/sandbox.log &
+        dpm sandbox --port 6865 --json-api-port 7575 --dar .daml/dist/model-unlockit-service-test-1.0.0.dar -C canton.participants.sandbox.ledger-api.address=0.0.0.0 -C canton.participants.sandbox.http-ledger-api.server.address=0.0.0.0 --log-level-root=WARN --log-profile=container 2>&1 | tee /tmp/sandbox.log &
         echo 'Waiting for Canton sandbox ready message...' &&
         while [ ! -f /tmp/sandbox.log ]; do sleep 1; done &&
         tail -f /tmp/sandbox.log | grep -q 'Canton sandbox is ready' &&
-        echo 'Canton sandbox is ready, seeding test credentials...' &&
-        dpm script --dar /workspace/.daml/dist/unlockit-canton-core-ideathon-0.0.1.dar --script-name SeedCredentials:seedTestCredentials --ledger-host localhost --ledger-port 6865 &&
-        echo 'Test credentials seeded successfully!' &&
-        echo 'Seeding transaction data...' &&
-        dpm script --dar /workspace/.daml/dist/unlockit-canton-core-ideathon-0.0.1.dar --script-name SeedTransactions:seedTransactions --ledger-host localhost --ledger-port 6865 &&
-        echo 'Transaction seeding completed!' &&
+        echo 'Canton sandbox is ready, seeding data...' &&
+        dpm script --dar /workspace/.daml/dist/model-unlockit-service-test-1.0.0.dar --script-name Unlockit.Test:main --ledger-host localhost --ledger-port 6865 &&
+        echo 'Data seeding completed!' &&
         tail -f /tmp/sandbox.log
       "
     ports:
@@ -46,12 +42,12 @@ services:
       retries: 3
       start_period: 30s
     networks:
-      - retvn-sandbox-network
+      - wp7-sandbox-network
 
   # Nginx CORS proxy
   nginx-cors:
     image: nginx:alpine
-    container_name: retvn-nginx-cors
+    container_name: wp7-nginx-cors
     ports:
       - "8080:8080"
     volumes:
@@ -59,7 +55,7 @@ services:
     depends_on:
       - canton-sandbox
     networks:
-      - retvn-sandbox-network
+      - wp7-sandbox-network
       
   # Backend API with Canton automation
   backend:
@@ -84,10 +80,10 @@ services:
       nginx-cors:
         condition: service_started
     networks:
-      - retvn-sandbox-network
+      - wp7-sandbox-network
     stdin_open: true
     tty: true
 
-  networks:
-    retvn-sandbox-network:
-      driver: bridge
+networks:
+  wp7-sandbox-network:
+    driver: bridge

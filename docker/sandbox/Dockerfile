@@ -13,7 +13,7 @@ RUN apt-get update && \
 
 # Install DAML SDK
 RUN set -eux; \
-    curl https://get.digitalasset.com/install/install.sh | sh    
+    curl https://get.digitalasset.com/install/install.sh | sh -s ${DAML_SDK_VERSION}    
 
 # Stage 2: Runtime - optimized final image
 FROM eclipse-temurin:21-jre-jammy
@@ -25,9 +25,6 @@ ENV PATH="/home/daml/.dpm/bin:${PATH}"
 RUN apt-get update && \
     apt-get install -y curl libtinfo6 bash && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
-
-RUN dpm install ${DAML_SDK_VERSION}
-
 # Create non-root user for security
 RUN groupadd -r daml && useradd -r -g daml -m -s /bin/bash daml
 
