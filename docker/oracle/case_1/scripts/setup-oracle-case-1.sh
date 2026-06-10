@@ -14,6 +14,8 @@ GATEWAY_EXECUTE_URL="${GATEWAY_URL}/api/v1/@hyperledger/cactus-plugin-satp-herme
 EVM_RPC_URL="${EVM_RPC_URL:-http://127.0.0.1:8545}"
 CHAIN_ID="${CHAIN_ID:-31337}"
 NETWORK_NAME="${NETWORK_NAME:-hardhat1}"
+SATP_ORACLE_NETWORK_ID="${SATP_ORACLE_NETWORK_ID:-HardhatTestNetwork1}"
+SATP_ORACLE_CONTRACT_ARTIFACT_PATH="${SATP_ORACLE_CONTRACT_ARTIFACT_PATH:-/app/EVM/artifacts/contracts/OracleTestContract.sol/OracleTestContract.json}"
 ARTIFACT_PATH="../../../EVM/artifacts/contracts/OracleTestContract.sol/OracleTestContract.json"
 DEPLOYMENT_DIR="${EVM_DIR}/ignition/deployments/chain-${CHAIN_ID}"
 DEPLOYMENT_ARTIFACT="${DEPLOYMENT_DIR}/deployed_addresses.json"
@@ -140,10 +142,13 @@ NETWORK_NAME=${NETWORK_NAME}
 ORACLE_CONTRACT_ADDRESS=${contract_address}
 ORACLE_CONTRACT_ARTIFACT=${ARTIFACT_PATH}
 ORACLE_DEPLOYER=${deployer}
+SATP_ORACLE_NETWORK_ID=${SATP_ORACLE_NETWORK_ID}
+SATP_ORACLE_CONTRACT_ADDRESS=${contract_address}
+SATP_ORACLE_CONTRACT_ARTIFACT_PATH=${SATP_ORACLE_CONTRACT_ARTIFACT_PATH}
 GENERATED_AT=${generated_at}
 EOF
 
-  python3 - "${JSON_FILE}" "${GATEWAY_URL}" "${GATEWAY_EXECUTE_URL}" "${EVM_RPC_URL}" "${CHAIN_ID}" "${NETWORK_NAME}" "${contract_address}" "${ARTIFACT_PATH}" "${deployer}" "${generated_at}" <<'PY'
+  python3 - "${JSON_FILE}" "${GATEWAY_URL}" "${GATEWAY_EXECUTE_URL}" "${EVM_RPC_URL}" "${CHAIN_ID}" "${NETWORK_NAME}" "${contract_address}" "${ARTIFACT_PATH}" "${deployer}" "${SATP_ORACLE_NETWORK_ID}" "${SATP_ORACLE_CONTRACT_ARTIFACT_PATH}" "${generated_at}" <<'PY'
 import json
 import sys
 from pathlib import Path
@@ -157,6 +162,8 @@ from pathlib import Path
     contract_address,
     artifact_path,
     deployer,
+    satp_oracle_network_id,
+    satp_oracle_contract_artifact_path,
     generated_at,
 ) = sys.argv[1:]
 Path(output).write_text(json.dumps({
@@ -168,6 +175,9 @@ Path(output).write_text(json.dumps({
     "contractAddress": contract_address,
     "artifactPath": artifact_path,
     "deployer": deployer or None,
+    "satpOracleNetworkId": satp_oracle_network_id,
+    "satpOracleContractAddress": contract_address,
+    "satpOracleContractArtifactPath": satp_oracle_contract_artifact_path,
     "generatedAt": generated_at,
 }, indent=2) + "\n")
 PY

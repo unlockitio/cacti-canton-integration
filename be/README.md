@@ -15,16 +15,14 @@ Quarkus-based Java backend providing REST APIs for the Real Estate Transaction V
 ## Quick Start
 
 ```bash
-# 1. Start the Oracle case 1 SATP gateway and Hardhat setup.
-# From docker/oracle/case_1:
-./scripts/setup-oracle-case-1.sh --skip-tests
+# 1. From the repository root, start the Oracle case 1 SATP gateway and Hardhat setup.
+docker/oracle/case_1/scripts/setup-oracle-case-1.sh --skip-tests
 
 # 2. In another terminal, start the Canton sandbox, CORS proxy, and backend.
-# From the repository root:
 docker compose up -d --build
 
-# 3. Wait for the backend to finish startup before calling the API.
-docker logs retvn-backend -f
+# 3. Wait for automatic startup reconciliation to complete.
+docker logs backend -f
 ```
 
 **API available at**: <http://localhost:9090>
@@ -116,15 +114,17 @@ curl -i -X POST 'http://localhost:9090/api/documents/transfer' \
 
 **Expected result**: HTTP `200` with a successful transfer response. The gateway response reports `status: "SUCCESS"`, includes the submitted `networkId` (`HardhatTestNetwork1`), and returns an EVM transaction hash for the `saveDocument` call.
 
-If the backend is still starting, retry after the `retvn-backend` logs show Quarkus has started.
+If the backend is still starting, retry after the `backend` logs show Quarkus has started.
 
 ## Automation
 
-Automated Canton event processing is not currently active. Document transfer is available through the manual/API path:
+Automatic Canton-to-EVM document transfer is the primary/default flow:
 
-- `POST /api/documents/transfer` accepts document transfer requests and forwards them to the SATP/Cactus oracle gateway.
-- `DocumentCreatedListener` and `DocumentCreatedProcessor` exist as disabled, partial skeletons for future DAML event-driven document transfer.
-- The listener remains disabled by default (`satp.documents.listener.enabled=false`) until generated DAML document bindings and event wiring are completed.
+- `DocumentCreatedListener` is enabled by default (`satp.documents.listener.enabled=true`). With startup reconciliation enabled by default (`satp.documents.listener.startup-reconcile.enabled=true`), it queries Canton active contracts after backend startup, selects document contracts, maps them to `DocumentDto`, and calls the same `DocumentsService.transferDocument(...)` path.
+- Start the SATP/Cactus oracle gateway and local EVM ledger before backend startup reconciliation runs. The listener forwards each matched Canton document to the gateway, so the gateway must be reachable when the backend starts.
+- Configure `canton.document.template-id` with the exact document template ID when available. If left empty for the local demo, the listener falls back to matching active-contract payloads containing `id`, `hash`, `statusId`, `typeId`, and `name` from `daml/Unlockit/Test.daml`.
+- `POST /api/documents/transfer` and `docker/oracle/case_1/submit-document-transfer.py` remain available as an optional fallback for retries, demos, or troubleshooting. They are not required for the default automatic startup reconciliation flow.
+- Live CreatedEvent subscription remains disabled/TODO (`satp.documents.listener.subscribe.enabled=false`); the implemented automation is startup reconciliation only.
 
 ---
 
@@ -149,9 +149,16 @@ satp.oracle.ledger-type=ETHEREUM
 satp.oracle.contract-address=<ORACLE_CONTRACT_ADDRESS>
 satp.oracle.contract-artifact-path=../EVM/artifacts/contracts/OracleTestContract.sol/OracleTestContract.json
 satp.documents.gateway.enabled=true
-satp.documents.listener.enabled=false
+satp.documents.listener.enabled=true
+satp.documents.listener.startup-reconcile.enabled=true
+satp.documents.listener.subscribe.enabled=false
+satp.documents.listener.idempotency.enabled=true
+canton.document.template-id=
 
-# Docker compose overrides the gateway URL and artifact path for the backend container:
+# Docker compose loads the generated oracle setup env file and overrides container paths:
+# env_file=docker/oracle/case_1/.generated/oracle-case-1.env
+# SATP_ORACLE_NETWORK_ID=HardhatTestNetwork1
+# SATP_ORACLE_CONTRACT_ADDRESS=<deployed OracleTestContract address>
 # SATP_ORACLE_EXECUTE_URL=http://host.docker.internal:4010/api/v1/@hyperledger/cactus-plugin-satp-hermes/oracle/execute
 # SATP_ORACLE_CONTRACT_ARTIFACT_PATH=/app/EVM/artifacts/contracts/OracleTestContract.sol/OracleTestContract.json
 ```
@@ -179,8 +186,8 @@ be/
 │   │   │   └── CantonApiClient.java         # Canton JSON API client
 │   │   └── dto/                             # Request/response DTOs
 │   └── automation/
-│       ├── DocumentCreatedListener.java       # Disabled DAML event listener skeleton
-│       └── DocumentCreatedProcessor.java      # Document event mapping skeleton
+│       ├── DocumentCreatedListener.java       # Optional startup document reconciliation listener
+│       └── DocumentCreatedProcessor.java      # Maps Canton document contracts and transfers them
 ├── src/main/resources/
 │   └── application.properties               # Configuration
 └── pom.xml                                  # Maven dependencies

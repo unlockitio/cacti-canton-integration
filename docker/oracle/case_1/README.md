@@ -62,7 +62,7 @@ The backend document transfer flow uses this setup as its SATP/Cactus gateway. A
 docker compose up -d --build
 
 # Wait for the backend before calling the transfer endpoint:
-docker logs retvn-backend -f
+docker logs backend -f
 
 curl -i -X POST 'http://localhost:9090/api/documents/transfer' \
   -H 'Authorization: Bearer eyJhbGciOiJub25lIn0.eyJzdWIiOiJ0ZXN0In0.c2ln' \

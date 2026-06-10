@@ -65,9 +65,12 @@ services:
       args:
         DAML_SDK_VERSION: 3.4.0-rc2
     image: retvn-backend:latest
-    container_name: retvn-backend
+    container_name: backend
     ports:
       - "9090:9090"
+    env_file:
+      - path: docker/oracle/case_1/.generated/oracle-case-1.env
+        required: false
     environment:
       - CANTON_GRPC_HOST=canton-sandbox
       - CANTON_GRPC_PORT=6865
@@ -75,6 +78,11 @@ services:
       - QUARKUS_HTTP_HOST=0.0.0.0
       - SATP_ORACLE_EXECUTE_URL=http://host.docker.internal:4010/api/v1/@hyperledger/cactus-plugin-satp-hermes/oracle/execute
       - SATP_ORACLE_CONTRACT_ARTIFACT_PATH=/app/EVM/artifacts/contracts/OracleTestContract.sol/OracleTestContract.json
+      - SATP_DOCUMENTS_LISTENER_ENABLED=${SATP_DOCUMENTS_LISTENER_ENABLED:-true}
+      - SATP_DOCUMENTS_LISTENER_STARTUP_RECONCILE_ENABLED=${SATP_DOCUMENTS_LISTENER_STARTUP_RECONCILE_ENABLED:-true}
+      - SATP_DOCUMENTS_LISTENER_SUBSCRIBE_ENABLED=${SATP_DOCUMENTS_LISTENER_SUBSCRIBE_ENABLED:-true}
+      - SATP_DOCUMENTS_LISTENER_POLL_INTERVAL_MS=${SATP_DOCUMENTS_LISTENER_POLL_INTERVAL_MS:-5000}
+      - CANTON_DOCUMENT_TEMPLATE_ID=${CANTON_DOCUMENT_TEMPLATE_ID:-}
     volumes:
       - ./EVM/artifacts:/app/EVM/artifacts:ro
     extra_hosts:

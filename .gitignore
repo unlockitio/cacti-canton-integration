@@ -1,7 +1,10 @@
 .daml
 .DS_Store
 be/target
+docker/oracle/case_1/.generated/
 canton.log
 canton_errors.log
 package.lock
 *.log
+*.env
+oracle-case-1.json

@@ -1,10 +1,12 @@
 # Stage 1: Build the application
 FROM maven:3.9-eclipse-temurin-21 AS builder
 
-# Version variables (must be provided via build args)
-ARG DAML_SDK_VERSION_SHORT
-ARG DAML_SDK_VERSION_FULL
+# Version variables (may be overridden via build args)
+ARG DAML_SDK_VERSION=3.4.0-rc2
+ARG DAML_SDK_VERSION_SHORT=${DAML_SDK_VERSION}
+ARG DAML_SDK_VERSION_FULL=${DAML_SDK_VERSION}
 ARG DAML_DAR_NAME=model-unlockit-service-test-1.0.0.dar
+ENV DAML_SDK_VERSION=${DAML_SDK_VERSION}
 ENV DAML_SDK_VERSION_SHORT=${DAML_SDK_VERSION_SHORT}
 ENV DAML_SDK_VERSION_FULL=${DAML_SDK_VERSION_FULL}
 ENV DAML_DAR_NAME=${DAML_DAR_NAME}
@@ -19,7 +21,19 @@ RUN set -eux; \
     curl https://get.digitalasset.com/install/install.sh | sh -s ${DAML_SDK_VERSION}
 
 # Configure environment variables
-ENV PATH="/root/.daml/bin:${PATH}"
+ENV PATH="/root/.dpm/bin:/root/.daml/bin:${PATH}"
+RUN printf '%s\n' \
+    '#!/bin/sh' \
+    'if [ "$1" = "build" ]; then' \
+    '  shift' \
+    '  exec dpm build "$@"' \
+    'fi' \
+    'if [ "$1" = "codegen" ] && [ "$2" = "java" ]; then' \
+    '  shift 2' \
+    '  exec dpm codegen-java "$@"' \
+    'fi' \
+    'exec dpm "$@"' \
+    > /usr/local/bin/daml && chmod +x /usr/local/bin/daml
 
 WORKDIR /build
 
@@ -38,13 +52,13 @@ COPY be/src ./src
 COPY daml.yaml /build/daml.yaml
 COPY daml /build/daml
 COPY lib/daml /build/lib/daml
-RUN daml build
+RUN dpm build
 
 # Generate sources and compile
 RUN mvn clean compile -DskipTests -Ddaml.dar.path=/build/.daml/dist/${DAML_DAR_NAME}
 
 # Pre-warm Maven cache with dev mode dependencies
-RUN timeout 60 mvn quarkus:dev -Dquarkus.http.host=0.0.0.0 || true
+RUN timeout 60 mvn quarkus:dev -Dquarkus.http.host=0.0.0.0 -Ddaml.dar.path=/build/.daml/dist/${DAML_DAR_NAME} || true
 
 # Stage 2: Runtime image (using JDK for Quarkus dev mode compilation)
 FROM eclipse-temurin:21-jdk-jammy
@@ -60,8 +74,9 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/*
 
 # Copy DAML SDK from builder (needed for Quarkus dev mode codegen)
-COPY --from=builder /root/.daml /root/.daml
-ENV PATH="/root/.daml/bin:${PATH}"
+COPY --from=builder /root/.dpm /root/.dpm
+COPY --from=builder /usr/local/bin/daml /usr/local/bin/daml
+ENV PATH="/root/.dpm/bin:/root/.daml/bin:${PATH}"
 
 # Copy Maven cache from builder to avoid re-downloading
 COPY --from=builder /root/.m2 /root/.m2

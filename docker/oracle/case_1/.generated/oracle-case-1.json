@@ -4,8 +4,8 @@
   "evmRpcUrl": "http://127.0.0.1:8545",
   "chainId": 31337,
   "networkName": "hardhat1",
-  "contractAddress": "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0",
+  "contractAddress": "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512",
   "artifactPath": "../../../EVM/artifacts/contracts/OracleTestContract.sol/OracleTestContract.json",
   "deployer": "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266",
-  "generatedAt": "2026-06-09T15:53:00Z"
+  "generatedAt": "2026-06-10T18:56:40Z"
 }

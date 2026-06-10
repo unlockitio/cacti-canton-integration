@@ -2,6 +2,7 @@ module Unlockit.Test where
 
 --import DA.Assert
 --import DA.Date (Month(..), date)
+import DA.List qualified as List
 import DA.Optional (isNone)
 import DA.Set qualified as Set
 --import DA.Time
@@ -32,6 +33,58 @@ setupService operator provider customer = script do
       operator
   
 
+lookupService : Party -> Party -> Party -> Script (Optional (ContractId BaseService.I))
+lookupService operator provider customer = script do
+  services <- query @Service.Service [operator, provider]
+  case List.find (\(_, service) ->
+    service.operator == operator &&
+    service.provider == provider &&
+    service.customer == customer) services of
+    Some (serviceCid, _) -> pure (Some (toInterfaceContractId @BaseService.I serviceCid))
+    None -> pure None
+
+lookupOrSetupService : Party -> Party -> Party -> Script (ContractId BaseService.I)
+lookupOrSetupService operator provider customer = script do
+  service <- lookupService operator provider customer
+  case service of
+    Some serviceCid -> pure serviceCid
+    None -> setupService operator provider customer
+
+getUserParty : Text -> Script Party
+getUserParty userName = script do
+  userId <- validateUserId userName
+  user <- getUser userId
+  case user.primaryParty of
+    Some party -> pure party
+    None -> abort ("User has no primary party: " <> userName)
+
+createDocument : Text -> Text -> Party -> Party -> Party -> Script (ContractId MediaDocument.I)
+createDocument id hash operator provider customer = script do
+  let
+    statusId = 1
+    typeId = "property-deed"
+    name = "Property Deed"
+    description = Some "Main property deed"
+    expireDate = None
+    relevantParties = Set.singleton customer
+
+  serviceCid <- lookupOrSetupService operator provider customer
+
+  let concreteServiceCid = fromInterfaceContractId @Service.Service @BaseService.I serviceCid
+  let documentServiceCid = toInterfaceContractId @DocumentService.I concreteServiceCid
+
+  submit customer do
+    exerciseCmd documentServiceCid DocumentService.CreateDocument with
+      id
+      hash
+      statusId
+      typeId
+      name
+      description
+      expireDate
+      relevantParties
+
+
 testCreateDocumentAndListing : Party -> Party -> Party -> Party -> Script ()
 testCreateDocumentAndListing operator provider customer observer = script do
   let
@@ -44,21 +97,7 @@ testCreateDocumentAndListing operator provider customer observer = script do
     expireDate = None
     relevantParties = Set.singleton customer
 
-  serviceCid <- setupService operator provider customer
-
-  let concreteServiceCid = fromInterfaceContractId @Service.Service @BaseService.I serviceCid
-  let documentServiceCid = toInterfaceContractId @DocumentService.I concreteServiceCid
-
-  documentCid <- submit customer do
-    exerciseCmd documentServiceCid DocumentService.CreateDocument with
-      id
-      hash
-      statusId
-      typeId
-      name
-      description
-      expireDate
-      relevantParties
+  documentCid <- createDocument id hash operator provider customer
 
   let concreteDocumentCid = fromInterfaceContractId @Document.Document @MediaDocument.I documentCid
   doc <- queryContractId customer concreteDocumentCid
@@ -73,6 +112,8 @@ testCreateDocumentAndListing operator provider customer observer = script do
       assertMsg "submitter should match" (d.submitter == customer)
     None -> abort "Document not found"
 
+  serviceCid <- lookupOrSetupService operator provider customer
+  let concreteServiceCid = fromInterfaceContractId @Service.Service @BaseService.I serviceCid
   let listingServiceCid = toInterfaceContractId @ListingService.I concreteServiceCid
 
   listingCid <- submit customer do
@@ -92,6 +133,25 @@ testCreateDocumentAndListing operator provider customer observer = script do
       assertMsg "listPrice should match" (l.listPrice == Some 1000000.0)
       assertMsg "closePrice should match" (isNone l.closePrice)
     None -> abort "Listing not found"
+
+  return ()
+
+createSecondDocument : Script ()
+createSecondDocument = script do
+  operator <- getUserParty "UnlockitOperator"
+  provider <- getUserParty "UnlockitProvider"
+  customer <- getUserParty "UnlockitCustomer"
+
+  documentCid <- createDocument "doc-live-001" "hash-live-001" operator provider customer
+
+  let concreteDocumentCid = fromInterfaceContractId @Document.Document @MediaDocument.I documentCid
+  doc <- queryContractId operator concreteDocumentCid
+  case doc of
+    Some d -> do
+      assertMsg "id should match" (d.id == "doc-live-001")
+      assertMsg "hash should match" (d.hash == "hash-live-001")
+      assertMsg "operator should see document" (d.operator == operator)
+    None -> abort "Live document not visible to operator"
 
   return ()
 

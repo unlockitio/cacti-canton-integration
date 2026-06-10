@@ -169,10 +169,10 @@ public class DocumentsService {
 
     private String firstNonBlank(String primary, String fallback) {
         if (primary != null && !primary.isBlank()) {
-            return primary;
+            return primary.trim();
         }
         if (fallback != null && !fallback.isBlank()) {
-            return fallback;
+            return fallback.trim();
         }
         return null;
     }
